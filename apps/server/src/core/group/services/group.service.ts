@@ -48,7 +48,42 @@ export class GroupService {
       throw new NotFoundException('Group not found');
     }
 
-    return group;
+    const childGroups = await this.groupRepo.getChildGroups(
+      groupId,
+      workspaceId,
+      opts,
+    );
+
+    return { ...group, childGroups } as Group;
+  }
+
+  /**
+   * Checks that parentGroupId can sit above groupId (or above a group that
+   * does not exist yet when groupId is omitted).
+   */
+  private async validateParentGroup(
+    parentGroupId: string,
+    workspaceId: string,
+    groupId?: string,
+  ): Promise<Group> {
+    const parent = await this.groupRepo.findById(parentGroupId, workspaceId);
+    if (!parent) {
+      throw new BadRequestException('Parent group not found');
+    }
+    if (parent.isDefault) {
+      throw new BadRequestException(
+        'The default group cannot be used as a parent group',
+      );
+    }
+    if (
+      groupId &&
+      (await this.groupRepo.isSelfOrDescendant(groupId, parentGroupId))
+    ) {
+      throw new BadRequestException(
+        'A group cannot be placed under itself or one of its sub-groups',
+      );
+    }
+    return parent;
   }
 
   async createGroup(
@@ -64,9 +99,14 @@ export class GroupService {
     if (groupExists) {
       throw new BadRequestException('Group name already exists');
     }
+    if (createGroupDto.parentGroupId) {
+      await this.validateParentGroup(createGroupDto.parentGroupId, workspaceId);
+    }
+
     const insertableGroup: InsertableGroup = {
       name: createGroupDto.name,
       description: createGroupDto.description,
+      parentGroupId: createGroupDto.parentGroupId ?? null,
       isDefault: false,
       creatorId: authUser.id,
       workspaceId: workspaceId,
@@ -90,6 +130,7 @@ export class GroupService {
         after: {
           name: createdGroup.name,
           description: createdGroup.description,
+          parentGroupId: createdGroup.parentGroupId,
         },
       },
     });
@@ -116,7 +157,23 @@ export class GroupService {
       throw new BadRequestException('You cannot update a default group');
     }
 
-    const groupBefore = { name: group.name, description: group.description };
+    const groupBefore = {
+      name: group.name,
+      description: group.description,
+      parentGroupId: group.parentGroupId,
+    };
+
+    const parentChanged =
+      updateGroupDto.parentGroupId !== undefined &&
+      (updateGroupDto.parentGroupId ?? null) !== (group.parentGroupId ?? null);
+
+    if (parentChanged && updateGroupDto.parentGroupId) {
+      await this.validateParentGroup(
+        updateGroupDto.parentGroupId,
+        workspaceId,
+        group.id,
+      );
+    }
 
     if (updateGroupDto.name) {
       const existingGroup = await this.groupRepo.findByName(
@@ -135,17 +192,54 @@ export class GroupService {
       group.description = updateGroupDto.description;
     }
 
-    await this.groupRepo.update(
-      {
-        name: updateGroupDto.name,
-        description: updateGroupDto.description,
-      },
-      group.id,
-      workspaceId,
-    );
+    if (parentChanged) {
+      // members of this group and of the groups under it stop inheriting
+      // from the old parent chain, so they are treated like removed members
+      const [oldAncestorIds, userIds] = await Promise.all([
+        this.groupRepo.getAncestorIds(group.id),
+        this.groupUserRepo.getUserIdsByGroupId(group.id),
+      ]);
+      const lostAccess =
+        await this.groupUserService.getGroupAccess(oldAncestorIds);
+
+      await executeTx(this.db, async (trx) => {
+        await this.groupRepo.update(
+          {
+            name: updateGroupDto.name,
+            description: updateGroupDto.description,
+            parentGroupId: updateGroupDto.parentGroupId ?? null,
+          },
+          group.id,
+          workspaceId,
+          trx,
+        );
+        await this.groupUserService.removeWatchersAndFavoritesWithoutAccess(
+          userIds,
+          lostAccess.spaceIds,
+          trx,
+        );
+      });
+
+      await this.groupUserService.revokeRealtimeAccess(userIds, lostAccess);
+
+      const updated = await this.groupRepo.findById(group.id, workspaceId, {
+        includeMemberCount: true,
+        adminView: opts?.adminView,
+      });
+      Object.assign(group, updated);
+    } else {
+      await this.groupRepo.update(
+        {
+          name: updateGroupDto.name,
+          description: updateGroupDto.description,
+        },
+        group.id,
+        workspaceId,
+      );
+    }
 
     const changes = diffAuditTrackedFields(
-      ['name', 'description'],
+      ['name', 'description', 'parentGroupId'],
       updateGroupDto,
       groupBefore,
       group,
@@ -181,9 +275,14 @@ export class GroupService {
       throw new BadRequestException('You cannot delete a default group');
     }
 
+    // members of sub-groups lose this group's access and, because the
+    // sub-groups are detached, the access of every group above it too
+    const lineageIds = await this.groupRepo.getAncestorIds(groupId, {
+      includeSelf: true,
+    });
     const [userIds, groupAccess] = await Promise.all([
       this.groupUserRepo.getUserIdsByGroupId(groupId),
-      this.groupUserService.getGroupAccess([groupId]),
+      this.groupUserService.getGroupAccess(lineageIds),
     ]);
 
     // TODO: use queue instead

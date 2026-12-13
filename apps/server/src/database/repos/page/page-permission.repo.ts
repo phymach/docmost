@@ -428,13 +428,13 @@ export class PagePermissionRepo {
             'pageAccess.id',
           )
           .innerJoin(
-            'groupUsers',
-            'groupUsers.groupId',
+            'effectiveGroupUsers',
+            'effectiveGroupUsers.groupId',
             'pagePermissions.groupId',
           )
           .select(['pagePermissions.role'])
           .where('pageAccess.pageId', '=', pageId)
-          .where('groupUsers.userId', '=', userId),
+          .where('effectiveGroupUsers.userId', '=', userId),
       )
       .executeTakeFirst();
 
@@ -539,7 +539,7 @@ export class PagePermissionRepo {
             AND (
               pp.user_id = ${userId}::uuid
               OR pp.group_id IN (
-                SELECT gu.group_id FROM group_users gu WHERE gu.user_id = ${userId}::uuid
+                SELECT gu.group_id FROM effective_group_users gu WHERE gu.user_id = ${userId}::uuid
               )
             )
         `.execute(this.db);
@@ -869,7 +869,7 @@ export class PagePermissionRepo {
         select 1 from page_permissions pp
         where pp.page_access_id = pa.id
           and (pp.user_id = ${userId}
-            or pp.group_id in (select gu.group_id from group_users gu where gu.user_id = ${userId}))
+            or pp.group_id in (select gu.group_id from effective_group_users gu where gu.user_id = ${userId}))
       )
     )`;
   }
@@ -1217,7 +1217,7 @@ export class PagePermissionRepo {
           AND (
             pp.user_id = cu.user_id
             OR pp.group_id IN (
-              SELECT gu.group_id FROM group_users gu WHERE gu.user_id = cu.user_id
+              SELECT gu.group_id FROM effective_group_users gu WHERE gu.user_id = cu.user_id
             )
           )
         WHERE pp.id IS NULL
@@ -1232,8 +1232,8 @@ export class PagePermissionRepo {
     userId: string,
   ) {
     return eb
-      .selectFrom('groupUsers')
-      .select('groupUsers.groupId')
-      .where('groupUsers.userId', '=', userId);
+      .selectFrom('effectiveGroupUsers')
+      .select('effectiveGroupUsers.groupId')
+      .where('effectiveGroupUsers.userId', '=', userId);
   }
 }

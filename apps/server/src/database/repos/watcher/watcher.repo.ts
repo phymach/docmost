@@ -278,8 +278,8 @@ export class WatcherRepo {
       .union(
         db
           .selectFrom('spaceMembers')
-          .innerJoin('groupUsers', 'groupUsers.groupId', 'spaceMembers.groupId')
-          .select('groupUsers.userId')
+          .innerJoin('effectiveGroupUsers', 'effectiveGroupUsers.groupId', 'spaceMembers.groupId')
+          .select('effectiveGroupUsers.userId')
           .where('spaceMembers.spaceId', '=', spaceId),
       );
 
@@ -323,8 +323,8 @@ export class WatcherRepo {
       .union(
         db
           .selectFrom('spaceMembers')
-          .innerJoin('groupUsers', 'groupUsers.groupId', 'spaceMembers.groupId')
-          .select('groupUsers.userId')
+          .innerJoin('effectiveGroupUsers', 'effectiveGroupUsers.groupId', 'spaceMembers.groupId')
+          .select('effectiveGroupUsers.userId')
           .where('spaceMembers.spaceId', '=', spaceId),
       );
 

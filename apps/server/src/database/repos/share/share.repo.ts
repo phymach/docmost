@@ -215,13 +215,13 @@ export class ShareRepo {
             eb
               .selectFrom('spaceMembers')
               .innerJoin(
-                'groupUsers',
-                'groupUsers.groupId',
+                'effectiveGroupUsers',
+                'effectiveGroupUsers.groupId',
                 'spaceMembers.groupId',
               )
               .select(['spaceMembers.role'])
               .whereRef('spaceMembers.spaceId', '=', 'spaces.id')
-              .where('groupUsers.userId', '=', userId),
+              .where('effectiveGroupUsers.userId', '=', userId),
           )
           .as('roles_union'),
       )

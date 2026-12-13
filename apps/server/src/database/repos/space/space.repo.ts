@@ -350,8 +350,8 @@ export class SpaceRepo {
           .selectFrom('spaceMembers')
           .where('spaceMembers.groupId', 'is not', null)
           .leftJoin('groups', 'groups.id', 'spaceMembers.groupId')
-          .leftJoin('groupUsers', 'groupUsers.groupId', 'groups.id')
-          .select('groupUsers.userId')
+          .leftJoin('effectiveGroupUsers', 'effectiveGroupUsers.groupId', 'groups.id')
+          .select('effectiveGroupUsers.userId')
           .whereRef('spaceMembers.spaceId', '=', 'spaces.id'),
       )
       .as('userId');

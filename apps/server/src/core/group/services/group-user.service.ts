@@ -10,6 +10,7 @@ import { GroupService } from './group.service';
 import { KyselyDB, KyselyTransaction } from '@docmost/db/types/kysely.types';
 import { InjectKysely } from 'nestjs-kysely';
 import { GroupUserRepo } from '@docmost/db/repos/group/group-user.repo';
+import { GroupRepo } from '@docmost/db/repos/group/group.repo';
 import { SpaceMemberRepo } from '@docmost/db/repos/space/space-member.repo';
 import { UserRepo } from '@docmost/db/repos/user/user.repo';
 import { executeTx } from '@docmost/db/utils';
@@ -24,6 +25,8 @@ import { dbOrTx } from '@docmost/db/utils';
 import { WsService } from '../../../ws/ws.service';
 import { PagePermissionRepo } from '@docmost/db/repos/page/page-permission.repo';
 import { CollabAccessService } from '../../../collaboration/services/collab-access.service';
+import { EnvironmentService } from '../../../integrations/environment/environment.service';
+import { Group } from '@docmost/db/types/entity.types';
 
 export type GroupAccess = { spaceIds: string[]; pageIds: string[] };
 
@@ -31,6 +34,7 @@ export type GroupAccess = { spaceIds: string[]; pageIds: string[] };
 export class GroupUserService {
   constructor(
     private groupUserRepo: GroupUserRepo,
+    private groupRepo: GroupRepo,
     private spaceMemberRepo: SpaceMemberRepo,
     private userRepo: UserRepo,
     @Inject(forwardRef(() => GroupService))
@@ -42,6 +46,7 @@ export class GroupUserService {
     private readonly wsService: WsService,
     private readonly pagePermissionRepo: PagePermissionRepo,
     private readonly collabAccessService: CollabAccessService,
+    private readonly environmentService: EnvironmentService,
   ) {}
 
   async getGroupUsers(
@@ -68,7 +73,12 @@ export class GroupUserService {
     trx?: KyselyTransaction,
   ): Promise<void> {
     const db = dbOrTx(this.db, trx);
-    await this.groupService.findAndValidateGroup(groupId, workspaceId, trx);
+    const group = await this.groupService.findAndValidateGroup(
+      groupId,
+      workspaceId,
+      trx,
+    );
+    this.assertNotDirectoryManaged(group);
 
     if (userIds.length === 0) return;
 
@@ -134,6 +144,7 @@ export class GroupUserService {
         'You cannot remove users from a default group',
       );
     }
+    this.assertNotDirectoryManaged(group);
 
     const groupUser = await this.groupUserRepo.getGroupUserById(
       userId,
@@ -144,7 +155,11 @@ export class GroupUserService {
       throw new BadRequestException('Group member not found');
     }
 
-    const groupAccess = await this.getGroupAccess([groupId]);
+    // leaving a group also ends what was inherited from the groups above it
+    const lineageIds = await this.groupRepo.getAncestorIds(groupId, {
+      includeSelf: true,
+    });
+    const groupAccess = await this.getGroupAccess(lineageIds);
 
     // TODO: use queue instead
     await executeTx(this.db, async (trx) => {
@@ -172,6 +187,15 @@ export class GroupUserService {
         groupName: group.name,
       },
     });
+  }
+
+  // while the sync is on, the next run would undo a manual change anyway
+  private assertNotDirectoryManaged(group: Group): void {
+    if (group.directoryKey && this.environmentService.isLdapSyncEnabled()) {
+      throw new BadRequestException(
+        'Members of this group are managed by AD/LDAP sync',
+      );
+    }
   }
 
   // read before deleting a group, its page permissions cascade away with it

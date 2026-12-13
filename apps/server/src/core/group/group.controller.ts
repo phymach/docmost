@@ -6,6 +6,8 @@ import {
   HttpCode,
   HttpStatus,
   ForbiddenException,
+  BadRequestException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { GroupService } from './services/group.service';
 import { CreateGroupDto } from './dto/create-group.dto';
@@ -25,6 +27,7 @@ import {
   WorkspaceCaslSubject,
 } from '../casl/interfaces/workspace-ability.type';
 import { ApiKeyScope } from '../../common/decorators/api-key-scope.decorator';
+import { DirectorySyncService } from './directory-sync/directory-sync.service';
 
 @UseGuards(JwtAuthGuard)
 @Controller('groups')
@@ -33,7 +36,58 @@ export class GroupController {
     private readonly groupService: GroupService,
     private readonly groupUserService: GroupUserService,
     private readonly workspaceAbility: WorkspaceAbilityFactory,
+    private readonly directorySyncService: DirectorySyncService,
   ) {}
+
+  @HttpCode(HttpStatus.OK)
+  @Post('directory-sync/status')
+  getDirectorySyncStatus(
+    @AuthUser() user: User,
+    @AuthWorkspace() workspace: Workspace,
+  ) {
+    const ability = this.workspaceAbility.createForUser(user, workspace);
+    if (
+      ability.cannot(WorkspaceCaslAction.Manage, WorkspaceCaslSubject.Group)
+    ) {
+      throw new ForbiddenException();
+    }
+
+    const status = this.directorySyncService.getStatus();
+    return {
+      ...status,
+      lastResults: status.lastResults.filter(
+        (r) => r.workspaceId === workspace.id,
+      ),
+    };
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @Post('directory-sync/run')
+  async runDirectorySync(
+    @AuthUser() user: User,
+    @AuthWorkspace() workspace: Workspace,
+  ) {
+    const ability = this.workspaceAbility.createForUser(user, workspace);
+    if (
+      ability.cannot(WorkspaceCaslAction.Manage, WorkspaceCaslSubject.Group)
+    ) {
+      throw new ForbiddenException();
+    }
+
+    if (!this.directorySyncService.getStatus().enabled) {
+      throw new BadRequestException('AD/LDAP directory sync is not configured');
+    }
+
+    try {
+      const results = await this.directorySyncService.runSync();
+      return results.find((r) => r.workspaceId === workspace.id) ?? null;
+    } catch (err: any) {
+      // connection and bind errors are worth showing to the admin as they are
+      throw new ServiceUnavailableException(
+        `Directory sync failed: ${err?.message ?? 'unknown error'}`,
+      );
+    }
+  }
 
   @ApiKeyScope('read')
   @HttpCode(HttpStatus.OK)

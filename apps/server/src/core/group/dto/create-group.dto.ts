@@ -20,6 +20,12 @@ export class CreateGroupDto {
   @IsString()
   description?: string;
 
+  // the group above this one, e.g. the department a section belongs to.
+  // null clears it.
+  @IsOptional()
+  @IsUUID()
+  parentGroupId?: string | null;
+
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(50)

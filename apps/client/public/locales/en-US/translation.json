@@ -2628,5 +2628,17 @@
   "Change default value?": "Change default value?",
   "Rows without a value will get the new default. Rows that already have one won't change.": "Rows without a value will get the new default. Rows that already have one won't change.",
   "Change default": "Change default",
-  "Basic": "Basic"
+  "Basic": "Basic",
+  "Parent group": "Parent group",
+  "Members of this group also get everything the parent group has access to. Use it to place a section under its department.": "Members of this group also get everything the parent group has access to. Use it to place a section under its department.",
+  "Under {{parent}}": "Under {{parent}}",
+  "Sub-groups": "Sub-groups",
+  "Via {{group}}": "Via {{group}}",
+  "Sync from AD/LDAP": "Sync from AD/LDAP",
+  "Last synced: {{date}}": "Last synced: {{date}}",
+  "Not synced yet": "Not synced yet",
+  "Last sync failed: {{error}}": "Last sync failed: {{error}}",
+  "Sync finished: {{created}} groups created, {{added}} members added, {{removed}} removed": "Sync finished: {{created}} groups created, {{added}} members added, {{removed}} removed",
+  "Sync finished": "Sync finished",
+  "Sync failed": "Sync failed"
 }

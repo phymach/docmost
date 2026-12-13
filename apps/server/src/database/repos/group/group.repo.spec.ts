@@ -36,7 +36,7 @@ describe('GroupRepo member group queries', () => {
     await repo.getUserGroupsPaginated('user-1', 'ws-1', page());
 
     const { sql, parameters } = queries[0];
-    expect(sql).toContain('"group_users"."user_id" = $');
+    expect(sql).toContain('"effective_group_users"."user_id" = $');
     expect(sql).toContain('"groups"."workspace_id" = $');
     expect(sql).toContain('from "space_members"');
     expect(sql).toContain('"spaces"."deleted_at" is null');

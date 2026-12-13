@@ -189,7 +189,7 @@ describe('SpaceMemberRepo access overview queries', () => {
     expect(sql).toContain('"spaces"."deleted_at" is null');
     expect(sql).not.toContain('archived_at" is');
     expect(sql).toContain('union');
-    expect(sql).toContain('"group_users"."user_id" = $');
+    expect(sql).toContain('"effective_group_users"."user_id" = $');
     expect(sql).toContain('"is_personal"');
     expect(sql).not.toContain('array_agg');
     expect(sql).toMatch(/order by .*"name" asc, .*"id" asc/);

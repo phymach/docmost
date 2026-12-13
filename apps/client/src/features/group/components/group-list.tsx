@@ -1,4 +1,11 @@
-import { Table, Group, Text, Anchor, VisuallyHidden } from "@mantine/core";
+import {
+  Table,
+  Group,
+  Text,
+  Anchor,
+  VisuallyHidden,
+  Badge,
+} from "@mantine/core";
 import { useGetGroupsQuery } from "@/features/group/queries/group-query";
 import { Link } from "react-router-dom";
 import { IconGroupCircle } from "@/components/icons/icon-people-circle.tsx";
@@ -61,9 +68,23 @@ export default function GroupList() {
                     <Group gap="sm" wrap="nowrap">
                       <IconGroupCircle />
                       <div style={{ minWidth: 0, overflow: "hidden" }}>
-                        <AutoTooltipText fz="sm" fw={500} lineClamp={1}>
-                          {group.name}
-                        </AutoTooltipText>
+                        <Group gap={6} wrap="nowrap">
+                          <AutoTooltipText fz="sm" fw={500} lineClamp={1}>
+                            {group.name}
+                          </AutoTooltipText>
+                          {group.directoryKey && (
+                            <Badge size="xs" variant="light" color="gray">
+                              AD/LDAP
+                            </Badge>
+                          )}
+                        </Group>
+                        {group.parentGroupName && (
+                          <Text fz="xs" c="dimmed" lineClamp={1}>
+                            {t("Under {{parent}}", {
+                              parent: group.parentGroupName,
+                            })}
+                          </Text>
+                        )}
                         <Text fz="xs" c="dimmed" lineClamp={2}>
                           {group.description}
                         </Text>

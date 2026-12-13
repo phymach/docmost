@@ -5,15 +5,22 @@ import {
   UseQueryResult,
   keepPreviousData,
 } from "@tanstack/react-query";
-import { IGroup } from "@/features/group/types/group.types";
+import {
+  IDirectorySyncResult,
+  IDirectorySyncStatus,
+  IGroup,
+  IGroupMemberFlags,
+} from "@/features/group/types/group.types";
 import {
   addGroupMember,
   createGroup,
   deleteGroup,
   getGroupById,
   getGroupMembers,
+  getDirectorySyncStatus,
   getGroups,
   removeGroupMember,
+  runDirectorySync,
   updateGroup,
 } from "@/features/group/services/group-service";
 import { notifications } from "@mantine/notifications";
@@ -83,6 +90,10 @@ export function useUpdateGroupMutation() {
       queryClient.invalidateQueries({
         queryKey: ["group", variables.groupId],
       });
+      // a new parent changes member counts and inherited members elsewhere
+      queryClient.invalidateQueries({ queryKey: ["group"] });
+      queryClient.invalidateQueries({ queryKey: ["groups"] });
+      queryClient.invalidateQueries({ queryKey: ["groupMembers"] });
     },
     onError: (error) => {
       const errorMessage = error["response"]?.data?.message;
@@ -111,7 +122,7 @@ export function useDeleteGroupMutation() {
 export function useGroupMembersQuery(
   groupId: string,
   params?: QueryParams,
-): UseQueryResult<IPagination<IUser>, Error> {
+): UseQueryResult<IPagination<IUser & IGroupMemberFlags>, Error> {
   return useQuery({
     queryKey: ["groupMembers", groupId, params],
     queryFn: () => getGroupMembers(groupId, params),
@@ -163,6 +174,53 @@ export function useRemoveGroupMemberMutation() {
     onError: (error) => {
       const errorMessage = error["response"]?.data?.message;
       notifications.show({ message: errorMessage, color: "red" });
+    },
+  });
+}
+
+export function useDirectorySyncStatusQuery(): UseQueryResult<
+  IDirectorySyncStatus,
+  Error
+> {
+  return useQuery({
+    queryKey: ["directorySyncStatus"],
+    queryFn: () => getDirectorySyncStatus(),
+    retry: false,
+  });
+}
+
+export function useRunDirectorySyncMutation() {
+  const queryClient = useQueryClient();
+  const { t } = useTranslation();
+
+  return useMutation<IDirectorySyncResult | null, Error, void>({
+    mutationFn: () => runDirectorySync(),
+    onSuccess: (result) => {
+      notifications.show({
+        message: result
+          ? t(
+              "Sync finished: {{created}} groups created, {{added}} members added, {{removed}} removed",
+              {
+                created: result.groupsCreated,
+                added: result.membershipsAdded,
+                removed: result.membershipsRemoved,
+              },
+            )
+          : t("Sync finished"),
+      });
+      queryClient.invalidateQueries({ queryKey: ["groups"] });
+      queryClient.invalidateQueries({ queryKey: ["group"] });
+      queryClient.invalidateQueries({ queryKey: ["groupMembers"] });
+    },
+    onError: (error) => {
+      const errorMessage = error["response"]?.data?.message;
+      notifications.show({
+        message: errorMessage ?? t("Sync failed"),
+        color: "red",
+      });
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["directorySyncStatus"] });
     },
   });
 }

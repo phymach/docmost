@@ -274,6 +274,12 @@ export interface Comments {
   workspaceId: string;
 }
 
+export interface EffectiveGroupUsers {
+  groupId: string | null;
+  sourceGroupId: string | null;
+  userId: string | null;
+}
+
 export interface Favorites {
   id: Generated<string>;
   userId: string;
@@ -305,15 +311,23 @@ export interface FileTasks {
   workspaceId: string;
 }
 
+export interface GroupClosure {
+  ancestorId: string;
+  depth: number;
+  descendantId: string;
+}
+
 export interface Groups {
   createdAt: Generated<Timestamp>;
   creatorId: string | null;
   deletedAt: Timestamp | null;
   description: string | null;
+  directoryKey: string | null;
   id: Generated<string>;
   isDefault: boolean;
   isExternal: Generated<boolean>;
   name: string;
+  parentGroupId: string | null;
   scimExternalId: string | null;
   updatedAt: Generated<Timestamp>;
   workspaceId: string;
@@ -867,8 +881,10 @@ export interface DB {
   baseViews: BaseViews;
   billing: Billing;
   comments: Comments;
+  effectiveGroupUsers: EffectiveGroupUsers;
   favorites: Favorites;
   fileTasks: FileTasks;
+  groupClosure: GroupClosure;
   groups: Groups;
   groupUsers: GroupUsers;
   integrationConnections: IntegrationConnections;

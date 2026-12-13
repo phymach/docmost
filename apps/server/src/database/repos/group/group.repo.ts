@@ -27,6 +27,8 @@ export class GroupRepo {
     'description',
     'isDefault',
     'isExternal',
+    'parentGroupId',
+    'directoryKey',
     'creatorId',
     'workspaceId',
     'createdAt',
@@ -48,6 +50,7 @@ export class GroupRepo {
     return db
       .selectFrom('groups')
       .select(this.baseFields)
+      .select((eb) => this.withParentGroupName(eb))
       .$if(opts?.includeMemberCount, (qb) =>
         qb.select((eb) => this.withMemberCount(eb, opts)),
       )
@@ -147,6 +150,7 @@ export class GroupRepo {
     let baseQuery = this.db
       .selectFrom('groups')
       .select(this.baseFields)
+      .select((eb) => this.withParentGroupName(eb))
       .select((eb) => this.withMemberCount(eb, opts))
       .where('workspaceId', '=', workspaceId);
 
@@ -193,7 +197,6 @@ export class GroupRepo {
   ): Promise<CursorPaginationResult<UserGroupRow>> {
     let baseQuery = this.db
       .selectFrom('groups')
-      .innerJoin('groupUsers', 'groupUsers.groupId', 'groups.id')
       .select(['groups.id', 'groups.name', 'groups.isDefault'])
       .select((eb) => this.withMemberCount(eb, { adminView: true }))
       .select((eb) =>
@@ -207,7 +210,7 @@ export class GroupRepo {
           .where('spaces.deletedAt', 'is', null)
           .as('spaceCount'),
       )
-      .where('groupUsers.userId', '=', userId)
+      .where((eb) => this.isEffectiveMember(eb, userId))
       .where('groups.workspaceId', '=', workspaceId);
 
     if (pagination.query) {
@@ -238,9 +241,8 @@ export class GroupRepo {
   ): Promise<number | string> {
     const row = await this.db
       .selectFrom('groups')
-      .innerJoin('groupUsers', 'groupUsers.groupId', 'groups.id')
       .select((eb) => eb.fn.count('groups.id').as('count'))
-      .where('groupUsers.userId', '=', userId)
+      .where((eb) => this.isEffectiveMember(eb, userId))
       .where('groups.workspaceId', '=', workspaceId)
       .executeTakeFirst();
 
@@ -251,20 +253,102 @@ export class GroupRepo {
     eb: ExpressionBuilder<DB, 'groups'>,
     opts?: { adminView?: boolean },
   ) {
+    // counts members of this group and of every group under it, once each
     return eb
-      .selectFrom('groupUsers')
-      .select((eb) => eb.fn.countAll().as('count'))
-      .whereRef('groupUsers.groupId', '=', 'groups.id')
+      .selectFrom('effectiveGroupUsers')
+      .select((eb) =>
+        eb.fn.count('effectiveGroupUsers.userId').distinct().as('count'),
+      )
+      .whereRef('effectiveGroupUsers.groupId', '=', 'groups.id')
       .$if(!opts?.adminView, (qb) =>
         qb
           .innerJoin(
             'users as groupMember',
             'groupMember.id',
-            'groupUsers.userId',
+            'effectiveGroupUsers.userId',
           )
           .where('groupMember.deactivatedAt', 'is', null),
       )
       .as('memberCount');
+  }
+
+  withParentGroupName(eb: ExpressionBuilder<DB, 'groups'>) {
+    return eb
+      .selectFrom('groups as parentGroup')
+      .select('parentGroup.name')
+      .whereRef('parentGroup.id', '=', 'groups.parentGroupId')
+      .as('parentGroupName');
+  }
+
+  private isEffectiveMember(
+    eb: ExpressionBuilder<DB, 'groups'>,
+    userId: string,
+  ) {
+    return eb(
+      'groups.id',
+      'in',
+      eb
+        .selectFrom('effectiveGroupUsers')
+        .select('effectiveGroupUsers.groupId')
+        .where('effectiveGroupUsers.userId', '=', userId),
+    );
+  }
+
+  /** The group itself and every group above it, nearest first. */
+  async getAncestorIds(
+    groupId: string,
+    opts?: { includeSelf?: boolean; trx?: KyselyTransaction },
+  ): Promise<string[]> {
+    const rows = await dbOrTx(this.db, opts?.trx)
+      .selectFrom('groupClosure')
+      .select('ancestorId')
+      .where('descendantId', '=', groupId)
+      .$if(!opts?.includeSelf, (qb) => qb.where('depth', '>', 0))
+      .orderBy('depth', 'asc')
+      .execute();
+    return rows.map((r) => r.ancestorId);
+  }
+
+  /** True when candidateId is groupId or sits anywhere under it. */
+  async isSelfOrDescendant(
+    groupId: string,
+    candidateId: string,
+    opts?: { trx?: KyselyTransaction },
+  ): Promise<boolean> {
+    const row = await dbOrTx(this.db, opts?.trx)
+      .selectFrom('groupClosure')
+      .select('depth')
+      .where('ancestorId', '=', groupId)
+      .where('descendantId', '=', candidateId)
+      .executeTakeFirst();
+    return !!row;
+  }
+
+  async getChildGroups(
+    groupId: string,
+    workspaceId: string,
+    opts?: { adminView?: boolean },
+  ) {
+    return this.db
+      .selectFrom('groups')
+      .select(this.baseFields)
+      .select((eb) => this.withMemberCount(eb, opts))
+      .where('parentGroupId', '=', groupId)
+      .where('workspaceId', '=', workspaceId)
+      .orderBy('name', 'asc')
+      .execute();
+  }
+
+  async findDirectoryGroups(
+    workspaceId: string,
+    opts?: { trx?: KyselyTransaction },
+  ): Promise<Group[]> {
+    return dbOrTx(this.db, opts?.trx)
+      .selectFrom('groups')
+      .select(this.baseFields)
+      .where('workspaceId', '=', workspaceId)
+      .where('directoryKey', 'is not', null)
+      .execute();
   }
 
   async delete(

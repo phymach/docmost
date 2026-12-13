@@ -8,6 +8,7 @@ import { MultiUserSelect } from "@/features/group/components/multi-user-select.t
 import { useTranslation } from "react-i18next";
 import { zod4Resolver } from 'mantine-form-zod-resolver';
 import { ModalFooter } from "@/components/ui/modal-footer";
+import { ParentGroupSelect } from "@/features/group/components/parent-group-select.tsx";
 
 const formSchema = z.object({
   name: z.string().trim().min(2).max(100),
@@ -20,6 +21,7 @@ export function CreateGroupForm() {
   const { t } = useTranslation();
   const createGroupMutation = useCreateGroupMutation();
   const [userIds, setUserIds] = useState<string[]>([]);
+  const [parentGroupId, setParentGroupId] = useState<string | null>(null);
   const navigate = useNavigate();
 
   const form = useForm<FormValues>({
@@ -41,6 +43,7 @@ export function CreateGroupForm() {
     const groupData = {
       name: data.name,
       description: data.description,
+      parentGroupId: parentGroupId,
       userIds: userIds,
     };
 
@@ -72,6 +75,11 @@ export function CreateGroupForm() {
               minRows={2}
               maxRows={8}
               {...form.getInputProps("description")}
+            />
+
+            <ParentGroupSelect
+              value={parentGroupId}
+              onChange={setParentGroupId}
             />
 
             <MultiUserSelect

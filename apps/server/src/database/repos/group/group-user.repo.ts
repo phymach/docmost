@@ -52,12 +52,37 @@ export class GroupUserRepo {
     pagination: PaginationOptions,
     opts?: { adminView?: boolean },
   ) {
+    // members of the group itself and of every group under it. Each user is
+    // listed once; inheritedFromGroupName is set when they are not a direct
+    // member and names the sub-group they come from.
     let query = this.db
-      .selectFrom('groupUsers')
-      .innerJoin('users', 'users.id', 'groupUsers.userId')
+      .selectFrom('users')
       .select(
         this.userRepo.memberFields.map((field) => `users.${field}` as const),
       )
+      .select((eb) => [
+        eb
+          .exists(
+            eb
+              .selectFrom('groupUsers')
+              .select('groupUsers.id')
+              .whereRef('groupUsers.userId', '=', 'users.id')
+              .where('groupUsers.groupId', '=', groupId),
+          )
+          .as('isDirectMember'),
+        eb
+          .selectFrom('effectiveGroupUsers')
+          .innerJoin(
+            'groups as sourceGroup',
+            'sourceGroup.id',
+            'effectiveGroupUsers.sourceGroupId',
+          )
+          .select((eb) => eb.fn.min('sourceGroup.name').as('name'))
+          .whereRef('effectiveGroupUsers.userId', '=', 'users.id')
+          .where('effectiveGroupUsers.groupId', '=', groupId)
+          .where('effectiveGroupUsers.sourceGroupId', '!=', groupId)
+          .as('inheritedFromGroupName'),
+      ])
       .$if(opts?.adminView, (qb) =>
         qb.select(
           this.userRepo.adminFields.map((field) => `users.${field}` as const),
@@ -66,7 +91,16 @@ export class GroupUserRepo {
       .$if(!opts?.adminView, (qb) =>
         qb.where('users.deactivatedAt', 'is', null),
       )
-      .where('groupId', '=', groupId);
+      .where((eb) =>
+        eb(
+          'users.id',
+          'in',
+          eb
+            .selectFrom('effectiveGroupUsers')
+            .select('effectiveGroupUsers.userId')
+            .where('effectiveGroupUsers.groupId', '=', groupId),
+        ),
+      );
 
     if (pagination.query) {
       query = query.where((eb) =>
@@ -167,13 +201,18 @@ export class GroupUserRepo {
     );
   }
 
+  /**
+   * Everyone who holds the group's access: its own members and the members
+   * of every group under it.
+   */
   async getUserIdsByGroupId(
     groupId: string,
     opts?: { trx?: KyselyTransaction },
   ): Promise<string[]> {
     const rows = await dbOrTx(this.db, opts?.trx)
-      .selectFrom('groupUsers')
+      .selectFrom('effectiveGroupUsers')
       .select('userId')
+      .distinct()
       .where('groupId', '=', groupId)
       .execute();
 

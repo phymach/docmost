@@ -8,6 +8,7 @@ import {
 } from "@mantine/core";
 import {
   useGroupMembersQuery,
+  useGroupQuery,
   useRemoveGroupMemberMutation,
 } from "@/features/group/queries/group-query";
 import { Link, useParams } from "react-router-dom";
@@ -20,6 +21,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import useUserRole from "@/hooks/use-user-role.tsx";
 import { useTranslation } from "react-i18next";
 import { IUser } from "@/features/user/types/user.types.ts";
+import { IGroupMemberFlags } from "@/features/group/types/group.types.ts";
 import Paginate from "@/components/common/paginate.tsx";
 import { SearchInput } from "@/components/common/search-input.tsx";
 import NoTableResults from "@/components/common/no-table-results.tsx";
@@ -36,6 +38,7 @@ export default function GroupMembersList() {
     query: search,
   });
   const removeGroupMember = useRemoveGroupMemberMutation();
+  const { data: group } = useGroupQuery(groupId);
   const { isAdmin } = useUserRole();
 
   const onRemove = async (userId: string) => {
@@ -77,7 +80,8 @@ export default function GroupMembersList() {
 
           <Table.Tbody>
             {data?.items.length > 0 ? (
-              data?.items.map((user: IUser, index: number) => (
+              data?.items.map(
+                (user: IUser & IGroupMemberFlags, index: number) => (
                 <Table.Tr key={index} className={rowClasses.row}>
                   <Table.Td>
                     <Group gap="sm" wrap="nowrap">
@@ -107,6 +111,13 @@ export default function GroupMembersList() {
                         <Text fz="xs" c="dimmed">
                           {user.email}
                         </Text>
+                        {user.inheritedFromGroupName && (
+                          <Text fz="xs" c="dimmed">
+                            {t("Via {{group}}", {
+                              group: user.inheritedFromGroupName,
+                            })}
+                          </Text>
+                        )}
                       </div>
                     </Group>
                   </Table.Td>
@@ -118,7 +129,9 @@ export default function GroupMembersList() {
                     )}
                   </Table.Td>
                   <Table.Td>
-                    {isAdmin && (
+                    {isAdmin &&
+                      user.isDirectMember !== false &&
+                      !group?.directoryKey && (
                       <Menu
                         shadow="xl"
                         position="bottom-end"
@@ -151,7 +164,8 @@ export default function GroupMembersList() {
                     )}
                   </Table.Td>
                 </Table.Tr>
-              ))
+                ),
+              )
             ) : (
               <NoTableResults colSpan={3} />
             )}

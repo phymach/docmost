@@ -1,5 +1,10 @@
 import api from "@/lib/api-client";
-import { IGroup } from "@/features/group/types/group.types";
+import {
+  IDirectorySyncResult,
+  IDirectorySyncStatus,
+  IGroup,
+  IGroupMemberFlags,
+} from "@/features/group/types/group.types";
 import { IPagination, QueryParams } from "@/lib/types.ts";
 import { IUser } from "@/features/user/types/user.types.ts";
 
@@ -32,8 +37,18 @@ export async function deleteGroup(data: { groupId: string }): Promise<void> {
 export async function getGroupMembers(
   groupId: string,
   params?: QueryParams,
-): Promise<IPagination<IUser>> {
+): Promise<IPagination<IUser & IGroupMemberFlags>> {
   const req = await api.post("/groups/members", { groupId, ...params });
+  return req.data;
+}
+
+export async function getDirectorySyncStatus(): Promise<IDirectorySyncStatus> {
+  const req = await api.post("/groups/directory-sync/status");
+  return req.data;
+}
+
+export async function runDirectorySync(): Promise<IDirectorySyncResult | null> {
+  const req = await api.post("/groups/directory-sync/run");
   return req.data;
 }
 

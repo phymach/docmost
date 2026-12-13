@@ -258,13 +258,13 @@ export class SpaceMemberRepo {
             this.db
               .selectFrom('spaceMembers')
               .innerJoin(
-                'groupUsers',
-                'groupUsers.groupId',
+                'effectiveGroupUsers',
+                'effectiveGroupUsers.groupId',
                 'spaceMembers.groupId',
               )
               .innerJoin('spaces', 'spaces.id', 'spaceMembers.spaceId')
-              .select(['groupUsers.userId', 'spaceMembers.role'])
-              .where('groupUsers.userId', '=', userId)
+              .select(['effectiveGroupUsers.userId', 'spaceMembers.role'])
+              .where('effectiveGroupUsers.userId', '=', userId)
               .where('spaceMembers.spaceId', '=', spaceId)
               .where('spaces.deletedAt', 'is', null),
           )
@@ -295,10 +295,10 @@ export class SpaceMemberRepo {
       .unionAll(
         this.db
           .selectFrom('spaceMembers')
-          .innerJoin('groupUsers', 'groupUsers.groupId', 'spaceMembers.groupId')
+          .innerJoin('effectiveGroupUsers', 'effectiveGroupUsers.groupId', 'spaceMembers.groupId')
           .innerJoin('spaces', 'spaces.id', 'spaceMembers.spaceId')
-          .select('groupUsers.userId')
-          .where('groupUsers.userId', 'in', userIds)
+          .select('effectiveGroupUsers.userId')
+          .where('effectiveGroupUsers.userId', 'in', userIds)
           .where('spaceMembers.spaceId', '=', spaceId)
           .where('spaces.deletedAt', 'is', null),
       )
@@ -343,10 +343,10 @@ export class SpaceMemberRepo {
       .union(
         this.db
           .selectFrom('spaceMembers')
-          .innerJoin('groupUsers', 'groupUsers.groupId', 'spaceMembers.groupId')
+          .innerJoin('effectiveGroupUsers', 'effectiveGroupUsers.groupId', 'spaceMembers.groupId')
           .innerJoin('spaces', 'spaces.id', 'spaceMembers.spaceId')
           .select('spaces.id')
-          .where('groupUsers.userId', '=', userId)
+          .where('effectiveGroupUsers.userId', '=', userId)
           .where('spaces.deletedAt', 'is', null)
           .$if(excludeArchived, (qb) => qb.where(notArchived)),
       );
@@ -375,12 +375,12 @@ export class SpaceMemberRepo {
         this.db
           .selectFrom('spaceMembers')
           .innerJoin(
-            'groupUsers',
-            'groupUsers.groupId',
+            'effectiveGroupUsers',
+            'effectiveGroupUsers.groupId',
             'spaceMembers.groupId',
           )
           .select(['spaceMembers.spaceId', 'spaceMembers.role'])
-          .where('groupUsers.userId', '=', userId)
+          .where('effectiveGroupUsers.userId', '=', userId)
           .where('spaceMembers.spaceId', 'in', spaceIds),
       )
       .execute();
@@ -518,9 +518,9 @@ export class SpaceMemberRepo {
             'spaceMembers.groupId',
             'in',
             eb
-              .selectFrom('groupUsers')
-              .select('groupUsers.groupId')
-              .where('groupUsers.userId', '=', userId),
+              .selectFrom('effectiveGroupUsers')
+              .select('effectiveGroupUsers.groupId')
+              .where('effectiveGroupUsers.userId', '=', userId),
           ),
         ]),
       )

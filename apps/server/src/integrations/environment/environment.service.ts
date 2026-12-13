@@ -422,6 +422,57 @@ export class EnvironmentService {
     return this.getConfigValue('ALLOWED_PRIVATE_NETWORKS', 'none');
   }
 
+  /**
+   * AD/LDAP sync of department and section groups. Enabled when
+   * LDAP_SYNC_URL is set.
+   */
+  isLdapSyncEnabled(): boolean {
+    return !!this.getConfigValue('LDAP_SYNC_URL');
+  }
+
+  getLdapSyncConfig() {
+    return {
+      url: this.getConfigValue('LDAP_SYNC_URL'),
+      bindDn: this.getConfigValue('LDAP_SYNC_BIND_DN'),
+      bindPassword: this.getConfigValue('LDAP_SYNC_BIND_PASSWORD'),
+      baseDn: this.getConfigValue('LDAP_SYNC_BASE_DN'),
+      // default: enabled Active Directory user accounts that have an email
+      userFilter: this.getConfigValue(
+        'LDAP_SYNC_USER_FILTER',
+        '(&(objectCategory=person)(objectClass=user)(mail=*)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))',
+      ),
+      emailAttribute: this.getConfigValue('LDAP_SYNC_EMAIL_ATTRIBUTE', 'mail'),
+      departmentAttribute: this.getConfigValue(
+        'LDAP_SYNC_DEPT_ATTRIBUTE',
+        'department',
+      ),
+      // no default: Active Directory has no standard attribute for a section
+      sectionAttribute: this.getConfigValue('LDAP_SYNC_SECTION_ATTRIBUTE', ''),
+      startTls:
+        this.getConfigValue('LDAP_SYNC_STARTTLS', 'false').toLowerCase() ===
+        'true',
+      tlsRejectUnauthorized:
+        this.getConfigValue(
+          'LDAP_SYNC_TLS_REJECT_UNAUTHORIZED',
+          'true',
+        ).toLowerCase() !== 'false',
+      tlsCaFile: this.getConfigValue('LDAP_SYNC_TLS_CA_FILE'),
+    };
+  }
+
+  /** How often the sync runs, in milliseconds. Default 1h, minimum 1m. */
+  getLdapSyncIntervalMs(): number {
+    const fallback = 60 * 60 * 1000;
+    let parsed: number;
+    try {
+      parsed = ms(this.getConfigValue('LDAP_SYNC_INTERVAL', '1h') as StringValue);
+    } catch {
+      parsed = fallback;
+    }
+    if (!Number.isFinite(parsed)) return fallback;
+    return Math.max(parsed, 60 * 1000);
+  }
+
   private getConfigValue(key: string, defaultValue?: string): string {
     return this.configService.get<string>(key) || defaultValue;
   }
